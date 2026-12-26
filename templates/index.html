@@ -1,262 +1,213 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="en">
 <head>
-
-    <title>
-        AI Audio Restoration Studio
-    </title>
-
-    <link
-        rel="stylesheet"
-        href="/static/style.css"
-    >
-
-    <link
-    rel="icon"
-    type="image/png"
-    href="/static/favicon.jfif"
-    >
-
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audio Restoration Studio</title>
+  <meta name="description" content="Remove background noise from a recording, compare before and after, and get a transcript.">
+  <link rel="icon" href="/static/favicon.jfif" type="image/jpeg">
+  <link rel="stylesheet" href="/static/style.css">
 </head>
-
 <body>
+<main>
+  <h1>Audio Restoration Studio</h1>
+  <p class="lead">Remove background noise from a recording and hear the difference.</p>
 
-<div class="container">
+  <form id="form">
+    <label class="file" id="drop">
+      <input type="file" id="file" accept="audio/*,.mp3,.wav,.flac,.ogg">
+      <strong id="fileName">Choose a recording</strong>
+      <span>or drop one here. MP3 or WAV, up to 3 minutes.</span>
+    </label>
+    <div class="controls">
+      <fieldset>
+        <legend>Noise removal</legend>
+        <label><input type="radio" name="strength" value="gentle"><span>Gentle</span></label>
+        <label><input type="radio" name="strength" value="balanced" checked><span>Balanced</span></label>
+        <label><input type="radio" name="strength" value="strong"><span>Strong</span></label>
+      </fieldset>
+      <div class="actions">
+        <button type="button" id="sample">Try the sample</button>
+        <button type="submit" class="primary" id="submit" disabled>Restore audio</button>
+      </div>
+    </div>
+  </form>
+  <p id="status" role="status"></p>
 
-    <div class="hero">
-
-        <h1>
-            AI Audio Restoration Studio
-        </h1>
-
-        <p>
-            Upload audio, remove noise,
-            generate transcripts, and
-            visualize signal quality.
-        </p>
-
+  <section id="results" hidden>
+    <div class="player">
+      <button id="play" class="primary" aria-label="Play">Play</button>
+      <div class="switch" role="group" aria-label="Which version to hear">
+        <button data-version="original" aria-pressed="false">Original</button>
+        <button data-version="restored" aria-pressed="true">Restored</button>
+      </div>
+      <input type="range" id="seek" min="0" max="1" step="any" value="0" aria-label="Position">
+      <output id="time">0:00</output>
+      <audio id="original" preload="auto"></audio>
+      <audio id="restored" preload="auto"></audio>
     </div>
 
-    <form
-        id="upload-form"
-        enctype="multipart/form-data"
-    >
+    <img id="waveforms" alt="Waveforms of the original and restored recordings">
 
-        <input
-            type="file"
-            id="audio"
-            accept=".mp3,.wav"
-            required
-        >
+    <dl id="metrics"></dl>
 
-        <button type="submit">
-            Process Audio
-        </button>
-
-    </form>
-
-    <div
-        id="loading"
-        style="display:none"
-    >
-        Processing Audio...
+    <div class="columns">
+      <div>
+        <h2>Assessment</h2>
+        <p id="assessment"></p>
+        <p class="note" id="source"></p>
+      </div>
+      <div>
+        <h2>Transcript</h2>
+        <p id="transcript"></p>
+      </div>
     </div>
 
-    <div id="results"></div>
+    <h2>Spectrograms</h2>
+    <p class="note">Time runs left to right and pitch bottom to top. Brighter means louder. Steady haze is noise.</p>
+    <img id="spectrograms" alt="Spectrograms of the original, the restored version and what was removed">
 
-</div>
+    <p class="downloads">
+      <a id="getAudio" download="restored.wav">Download restored audio</a>
+      <a id="getTranscript" download="transcript.txt">Transcript</a>
+      <a id="getReport" download="report.txt">Report</a>
+    </p>
+    <p class="note">Results are deleted from the server after about an hour.</p>
+  </section>
+</main>
 
 <script>
+const $ = (id) => document.getElementById(id);
+const tracks = { original: $("original"), restored: $("restored") };
+let version = "restored";
+let busy = false;
 
-document
-.getElementById("upload-form")
-.addEventListener(
-"submit",
-async function(e){
-
-    e.preventDefault();
-
-    const file =
-    document
-    .getElementById("audio")
-    .files[0];
-
-    if(!file){
-        return;
+// ---------- Choosing a file ----------
+function chosen() {
+  const file = $("file").files[0];
+  $("fileName").textContent = file ? file.name : "Choose a recording";
+  $("submit").disabled = !file || busy;
+}
+$("file").addEventListener("change", chosen);
+for (const type of ["dragover", "dragleave", "drop"]) {
+  $("drop").addEventListener(type, (event) => {
+    event.preventDefault();
+    $("drop").classList.toggle("over", type === "dragover");
+    if (type === "drop" && event.dataTransfer.files.length) {
+      $("file").files = event.dataTransfer.files;
+      chosen();
     }
+  });
+}
 
-    document
-    .getElementById("loading")
-    .style.display = "block";
-
-    const formData =
-    new FormData();
-
-    formData.append(
-        "file",
-        file
-    );
-
-    try {
-
-        const response =
-        await fetch(
-            "/process",
-            {
-                method: "POST",
-                body: formData
-            }
-        );
-
-        const data =
-        await response.json();
-
-        document
-        .getElementById("results")
-        .innerHTML = `
-
-        <h2>Metrics</h2>
-
-        <div class="metrics-grid">
-
-            <div class="card">
-                <h3>Duration</h3>
-                <p>${data.metrics.duration}s</p>
-            </div>
-
-            <div class="card">
-                <h3>Original RMS</h3>
-                <p>${data.metrics.original_rms}</p>
-            </div>
-
-            <div class="card">
-                <h3>Cleaned RMS</h3>
-                <p>${data.metrics.cleaned_rms}</p>
-            </div>
-
-            <div class="card">
-                <h3>Noise Reduction</h3>
-                <p>${data.metrics.noise_reduction_percent}%</p>
-            </div>
-
-        </div>
-
-        <h2>Cleaned Audio</h2>
-
-        <div class="card">
-
-            <audio controls style="width:100%">
-                <source
-                    src="${data.cleaned_audio}"
-                    type="audio/wav"
-                >
-            </audio>
-
-        </div>
-
-        <h2>AI Assessment</h2>
-
-        <div class="card">
-            <p>${data.assessment}</p>
-        </div>
-
-        <h2>Transcript</h2>
-
-        <div class="card">
-            <p>${data.transcript}</p>
-        </div>
-
-        <h2>Waveform Comparison</h2>
-
-        <div class="results-grid">
-
-            <div class="card">
-                <h3>Original Waveform</h3>
-                <img src="${data.original_waveform}">
-            </div>
-
-            <div class="card">
-                <h3>Enhanced Waveform</h3>
-                <img src="${data.waveform}">
-            </div>
-
-        </div>
-
-        <h2>Spectrogram Comparison</h2>
-
-        <div class="results-grid">
-
-            <div class="card">
-                <h3>Original Spectrogram</h3>
-                <img src="${data.original_spectrogram}">
-            </div>
-
-            <div class="card">
-                <h3>Cleaned Spectrogram</h3>
-                <img src="${data.spectrogram}">
-            </div>
-
-        </div>
-
-        <h2>Removed Components</h2>
-
-        <div class="card">
-            <img src="${data.difference_spectrogram}">
-        </div>
-
-        <h2>Downloads</h2>
-
-        <div class="metrics-grid">
-
-            <div class="card">
-                <a href="${data.cleaned_audio}" download>
-                    Download Cleaned Audio
-                </a>
-            </div>
-
-            <div class="card">
-                <a href="/outputs/transcript.txt" download>
-                    Download Transcript
-                </a>
-            </div>
-
-            <div class="card">
-                <a href="/outputs/report.txt" download>
-                    Download Report
-                </a>
-            </div>
-
-        </div>
-
-        `;
+// ---------- Processing ----------
+async function restore(path, file) {
+  if (busy) return;
+  busy = true;
+  $("sample").disabled = $("submit").disabled = true;
+  pause();
+  const started = Date.now();
+  const tick = setInterval(() => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    $("status").textContent = `Removing noise and transcribing… ${seconds}s`;
+  }, 500);
+  $("status").className = "";
+  try {
+    const body = new FormData();
+    if (file) body.append("file", file);
+    body.append("strength", new FormData($("form")).get("strength"));
+    const response = await fetch(path, { method: "POST", body });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data) {
+      throw new Error(typeof data?.detail === "string" ? data.detail : "Processing failed. Please try again.");
     }
-
-    catch(error){
-
-        document
-        .getElementById("results")
-        .innerHTML = `
-            <h2>Error</h2>
-            <p>
-                Failed to process audio.
-            </p>
-        `;
-
-        console.error(error);
-    }
-
-    finally{
-
-        document
-        .getElementById("loading")
-        .style.display = "none";
-    }
-
+    show(data);
+    $("status").textContent = "";
+  } catch (error) {
+    $("status").className = "error";
+    $("status").textContent = error instanceof TypeError ? "Can't reach the server. Please try again." : error.message;
+  } finally {
+    clearInterval(tick);
+    busy = false;
+    $("sample").disabled = false;
+    chosen();
+  }
+}
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  restore("/process", $("file").files[0]);
 });
+$("sample").addEventListener("click", () => restore("/sample"));
 
+// ---------- Results ----------
+const db = (value) => `${value.toFixed(0)} dB`;
+function show(data) {
+  const { metrics: m, files } = data;
+  for (const [name, track] of Object.entries(tracks)) track.src = files[name];
+  $("waveforms").src = files.waveforms;
+  $("spectrograms").src = files.spectrograms;
+  $("getAudio").href = files.restored;
+  $("getTranscript").href = files.transcript;
+  $("getTranscript").hidden = !data.transcript;
+  $("getReport").href = files.report;
+  $("assessment").textContent = data.assessment;
+  $("source").textContent = data.assessment_source === "gemini"
+    ? "Written by Gemini from the measurements and transcript." : "Based on the measurements above.";
+  $("transcript").textContent = data.transcript
+    ?? "Transcription isn't available right now.";
+  if (data.transcript === "") $("transcript").textContent = "No speech was recognised.";
+  $("metrics").replaceChildren(...[
+    ["Background noise", `${db(m.noise_floor_before_db)} → ${db(m.noise_floor_after_db)}`],
+    ["Signal-to-noise ratio", `${db(m.snr_before_db)} → ${db(m.snr_after_db)}`],
+    ["Speech level", `${m.speech_level_change_db > 0 ? "+" : ""}${db(m.speech_level_change_db)}`],
+    ["Length", clock(m.duration)],
+  ].map(([name, value]) => {
+    const row = document.createElement("div");
+    row.append(Object.assign(document.createElement("dt"), { textContent: name }),
+               Object.assign(document.createElement("dd"), { textContent: value }));
+    return row;
+  }));
+  $("results").hidden = false;
+  choose("restored");
+  $("seek").value = 0;
+  $("time").textContent = "0:00";
+  $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+// ---------- Before-and-after player ----------
+// Both versions play in step and one is muted, so switching is instant.
+const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+function choose(next) {
+  version = next;
+  for (const [name, track] of Object.entries(tracks)) track.muted = name !== version;
+  document.querySelectorAll("[data-version]").forEach((button) =>
+    button.setAttribute("aria-pressed", String(button.dataset.version === version)));
+}
+function pause() {
+  Object.values(tracks).forEach((track) => track.pause());
+  $("play").textContent = "Play";
+}
+async function play() {
+  tracks.original.currentTime = tracks.restored.currentTime;
+  $("play").textContent = "Pause";
+  try {
+    await Promise.all(Object.values(tracks).map((track) => track.play()));
+  } catch { pause(); }
+}
+$("play").addEventListener("click", () => (tracks.restored.paused ? play() : pause()));
+document.querySelectorAll("[data-version]").forEach((button) =>
+  button.addEventListener("click", () => choose(button.dataset.version)));
+$("seek").addEventListener("input", () => {
+  const time = $("seek").value * (tracks.restored.duration || 0);
+  Object.values(tracks).forEach((track) => { track.currentTime = time; });
+});
+tracks.restored.addEventListener("timeupdate", () => {
+  const { currentTime, duration } = tracks.restored;
+  if (duration) $("seek").value = currentTime / duration;
+  $("time").textContent = clock(currentTime);
+  if (Math.abs(tracks.original.currentTime - currentTime) > 0.15) tracks.original.currentTime = currentTime;
+});
+tracks.restored.addEventListener("ended", pause);
 </script>
-
 </body>
-
 </html>
