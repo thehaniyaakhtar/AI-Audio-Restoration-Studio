@@ -1,240 +1,84 @@
 # AI Audio Restoration Studio
 
-AI Audio Restoration Studio is a FastAPI-powered application that enhances noisy audio recordings, generates speech transcripts, visualizes audio signals, and provides AI-generated quality assessments.
+Remove background noise from a recording, switch between the original and restored
+versions while it plays, and get a transcript and a short assessment.
 
-The project combines Digital Signal Processing (DSP), speech recognition, and generative AI to create an end-to-end audio restoration workflow.
+**[Live demo](https://audio-restoration-studio.onrender.com/)**
 
----
+**Built with:** Python, FastAPI, librosa, noisereduce, OpenAI Whisper, Google Gemini, Matplotlib
 
-## Features
+![Waveforms of a noisy recording and the restored version, with a switch between them](docs/screenshot.png)
 
-### Audio Enhancement
-- Upload MP3 or WAV files
-- Automatic noise reduction
-- Save enhanced audio output
+- **Noise removal** by spectral gating (`noisereduce`), with three strengths.
+- **Before-and-after player** that keeps both versions in step, so switching is instant.
+- **Measurements**: background noise, signal-to-noise ratio and speech level, before and after.
+- **Charts**: waveforms and spectrograms on a shared scale, including what was removed.
+- **Transcript** by OpenAI Whisper, and an **assessment** by Gemini.
 
-### Speech-to-Text
-- Transcribe audio using OpenAI Whisper
-- Generate downloadable transcript files
+Only the noise removal is required. Without a Gemini key the assessment is written
+from the measurements, and if Whisper fails you still get your audio.
 
-### Audio Analysis
-- Calculate audio quality metrics
-- Duration analysis
-- RMS energy comparison
-- Estimated noise reduction percentage
-
-### Visualizations
-- Original vs Enhanced Waveform Comparison
-- Original vs Enhanced Spectrogram Comparison
-- Noise Difference Spectrogram
-
-### AI Assessment
-- Uses Gemini API to evaluate:
-  - Speech clarity
-  - Noise reduction effectiveness
-  - Overall audio quality
-- Generates a concise professional assessment
-
-### Downloads
-- Enhanced Audio
-- Transcript
-- Analysis Report
-
----
-
-## Tech Stack
-
-### Backend
-- FastAPI
-- Python
-
-### Audio Processing
-- Librosa
-- Noisereduce
-- SoundFile
-- NumPy
-
-### Speech Recognition
-- OpenAI Whisper
-
-### AI Assessment
-- Google Gemini API
-
-### Visualization
-- Matplotlib
-
-### Frontend
-- HTML
-- CSS
-- JavaScript
-
----
-
-## Project Structure
-
-```text
-audio_restoration_studio/
-│
-├── app/
-│   ├── main.py
-│   ├── pipeline.py
-│   ├── audio_utils.py
-│   ├── enhancer.py
-│   ├── transcription.py
-│   ├── visualizer.py
-│   ├── metrics.py
-│   ├── reporter.py
-│   └── assessment.py
-│
-├── outputs/
-│
-├── sample_audio/
-│
-├── static/
-│   └── style.css
-│
-├── templates/
-│   └── index.html
-│
-├── requirements.txt
-│
-└── README.md
-```
-
----
-
-## Installation
-
-### Clone Repository
+## Run it
 
 ```bash
-git clone https://github.com/thehaniyaakhtar/audio_restoration_studio.git
-
-cd audio_restoration_studio
-```
-
-### Create Virtual Environment
-
-```bash
+git clone https://github.com/thehaniyaakhtar/AI-Audio-Restoration-Studio.git
+cd AI-Audio-Restoration-Studio
 python -m venv .venv
-```
-
-### Activate Environment
-
-Windows:
-
-```bash
-.venv\Scripts\activate
-```
-
-Linux/Mac:
-
-```bash
-source .venv/bin/activate
-```
-
-### Install Dependencies
-
-```bash
+.venv\Scripts\activate          # Windows; on Mac/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+uvicorn app.main:app
 ```
 
----
+Open http://127.0.0.1:8000 and choose **Try the sample**.
 
-## FFmpeg Installation
-
-Whisper requires FFmpeg.
-
-### Windows
+Or restore one file from the command line:
 
 ```bash
-winget install Gyan.FFmpeg
+python process_audio.py input.mp3 results/ --strength gentle
 ```
 
-Verify installation:
+### Settings
+
+All optional, in a `.env` file or the host's environment settings.
+
+| Variable | Use |
+| --- | --- |
+| `GEMINI_API_KEY` | Turns on the Gemini assessment ([get a key](https://aistudio.google.com)) |
+| `GEMINI_MODEL` | Defaults to `gemini-2.5-flash`. New Gemini projects need a newer model |
+| `WHISPER_MODEL` | Defaults to `tiny`. Larger models are more accurate; `off` skips transcripts |
+
+## How it works
+
+```text
+upload ─> load as mono ─> spectral gating ─┬─> measurements ─┬─> assessment (Gemini)
+                                           ├─> charts        │
+                                           └─> transcript (Whisper) ─┘
+```
+
+Each upload gets its own folder, which is deleted after about an hour. That is what
+keeps two people using the site at once from seeing each other's audio.
+
+### What the measurements mean
+
+There is no clean reference to compare with, so they are estimates. The quietest 10%
+of the recording stands in for the noise and the loudest 10% for the speech. In the
+included sample, the balanced setting lowers background noise by about 16 dB.
+
+## Deploy on Render
+
+Create a Blueprint from this repository; `render.yaml` has the settings. Whisper needs
+more memory than the smallest instances have. If the service restarts during
+processing, set `WHISPER_MODEL` to `off` or use a larger instance.
+
+## Test
 
 ```bash
-ffmpeg -version
+python -m unittest discover -s tests -t .
 ```
 
----
+## Limits
 
-## Gemini API Setup
-
-Create a `.env` file:
-
-```env
-GEMINI_API_KEY=your_api_key_here
-```
-
-Generate an API key from:
-
-https://aistudio.google.com
-
----
-
-## Run Application
-
-Start FastAPI server:
-
-```bash
-uvicorn app.main:app --reload
-```
-
-Open:
-
-```text
-http://127.0.0.1:8000
-```
-
----
-
-## Example Workflow
-
-1. Upload audio file
-2. Noise reduction is applied
-3. Enhanced audio is generated
-4. Whisper transcribes speech
-5. Metrics are calculated
-6. Waveforms and spectrograms are created
-7. Gemini generates an audio quality assessment
-8. Results are displayed in the web interface
-
----
-
-## Example Output
-
-### Metrics
-
-```text
-Duration: 20.01s
-Original RMS: 0.1288
-Cleaned RMS: 0.0488
-Noise Reduction: 62.14%
-```
-
-### AI Assessment
-
-```text
-The audio restoration successfully enhanced the recording's quality. Speech clarity is excellent and background noise was significantly reduced, resulting in a cleaner and more professional listening experience.
-```
-
----
-## Screenshots
-<img width="1012" height="845" alt="Screenshot (1607)" src="https://github.com/user-attachments/assets/9f830d52-4194-4fa4-9564-e481017c0143" />
-<img width="720" height="707" alt="Screenshot (1608)" src="https://github.com/user-attachments/assets/224be200-6505-40b8-b79a-c3e437007492" />
-
----
-## Future Improvements
-
-- Real-time audio processing
-- Speaker diarization
-- Audio quality scoring dashboard
-- Batch processing support
-- GPU acceleration
-- Advanced denoising models
-- Cloud deployment
-- User authentication
-- Audio history tracking
-
----
+- Works best on steady noise such as hiss, hum and fans. It can't remove other voices,
+  music or sudden sounds.
+- Strong removal can make speech sound watery. Start with balanced.
+- Recordings can be up to 3 minutes and 25 MB.
