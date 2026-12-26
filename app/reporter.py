@@ -1,52 +1,18 @@
-def generate_report(
-    transcript,
-    metrics
-):
+def generate_report(filename, strength, transcript, metrics, assessment):
+    return f"""AUDIO RESTORATION REPORT
 
-    report = f"""
-=== AUDIO ANALYSIS REPORT ===
+File: {filename}
+Duration: {metrics['duration']} s
+Noise removal setting: {strength}
 
-Duration:
-{metrics['duration']} seconds
+MEASUREMENTS (estimated)
+Background noise: {metrics['noise_floor_before_db']} dB -> {metrics['noise_floor_after_db']} dB
+Signal-to-noise ratio: {metrics['snr_before_db']} dB -> {metrics['snr_after_db']} dB
+Change in speech level: {metrics['speech_level_change_db']:+} dB
 
-Original RMS:
-{metrics['original_rms']}
+ASSESSMENT
+{assessment}
 
-Cleaned RMS:
-{metrics['cleaned_rms']}
-
-Estimated Noise Reduction:
-{metrics['noise_reduction_percent']}%
-
-Transcript:
-{transcript}
-
-Analysis:
-
-Speech was successfully detected.
-
-Noise reduction was applied
-while preserving speech content.
-
-Generated Assets:
-
-- Cleaned Audio
-- Waveform
-- Spectrogram
-- Difference Spectrogram
-
-Status: SUCCESS
+TRANSCRIPT
+{transcript or 'Not available.'}
 """
-
-    return report
-
-
-def save_report(report, output_path):
-
-    with open(
-        output_path,
-        "w",
-        encoding="utf-8"
-    ) as f:
-
-        f.write(report)
