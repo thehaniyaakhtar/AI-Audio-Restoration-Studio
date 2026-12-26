@@ -3,6 +3,12 @@
 Remove background noise from a recording, switch between the original and restored
 versions while it plays, and get a transcript and a short assessment.
 
+**[Live demo](https://audio-restoration-studio.onrender.com/)**
+
+**Built with:** Python, FastAPI, librosa, noisereduce, OpenAI Whisper, Google Gemini, Matplotlib
+
+![Waveforms of a noisy recording and the restored version, with a switch between them](docs/screenshot.png)
+
 - **Noise removal** by spectral gating (`noisereduce`), with three strengths.
 - **Before-and-after player** that keeps both versions in step, so switching is instant.
 - **Measurements**: background noise, signal-to-noise ratio and speech level, before and after.
